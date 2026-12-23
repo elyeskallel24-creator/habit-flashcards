@@ -1,0 +1,1012 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Minimalist Flashcards &amp; Tracker</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    /* Smooth 3D Flashcard Flip */
+    .perspective-1000 {
+      perspective: 1000px;
+    }
+    .transform-style-3d {
+      transform-style: preserve-3d;
+      transition: transform 0.6s cubic-bezier(0.23, 1, 0.32, 1);
+    }
+    .backface-hidden {
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+    }
+    .rotate-y-180 {
+      transform: rotateY(180deg);
+    }
+
+    /* Subtle fade & slide transitions */
+    @keyframes fadeIn {
+      from {
+        opacity: 0;
+        transform: translateY(8px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+    .animate-fade-in {
+      animation: fadeIn 0.35s ease-out forwards;
+    }
+
+    @keyframes modalIn {
+      from {
+        opacity: 0;
+        transform: scale(0.96);
+      }
+      to {
+        opacity: 1;
+        transform: scale(1);
+      }
+    }
+    .animate-modal-in {
+      animation: modalIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    /* Remove number input arrows for ultra-clean look */
+    input[type='number']::-webkit-inner-spin-button,
+    input[type='number']::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type='number'] {
+      -moz-appearance: textfield;
+    }
+  </style>
+</head>
+<body class="bg-zinc-50 text-zinc-900 font-sans antialiased min-h-screen flex flex-col selection:bg-zinc-900 selection:text-white">
+  <!-- Minimalist Top Navigation Bar -->
+  <header class="sticky top-0 z-30 bg-zinc-50/80 backdrop-blur-md border-b border-zinc-200">
+    <div class="max-w-2xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <div class="font-semibold tracking-tight text-sm sm:text-base uppercase">
+          Mono
+        </div>
+        <span
+          id="sync-badge"
+          title="Cloud Sync Status"
+          class="hidden sm:inline-flex items-center gap-1.5 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider rounded-full border border-zinc-200 bg-white text-zinc-500"
+        >
+          <span id="sync-dot" class="w-1.5 h-1.5 rounded-full bg-zinc-300"></span>
+          <span id="sync-text">Connecting</span>
+        </span>
+      </div>
+
+      <!-- Segmented Tab Switcher -->
+      <nav
+        class="inline-flex p-1 bg-zinc-200/70 rounded-full"
+        role="tablist"
+        aria-label="App Sections"
+      >
+        <button
+          id="tab-flashcards"
+          role="tab"
+          aria-selected="true"
+          onclick="switchTab('flashcards')"
+          class="px-5 py-1.5 text-sm font-medium rounded-full transition-all duration-200 bg-zinc-900 text-white shadow-sm"
+        >
+          Flashcards
+        </button>
+        <button
+          id="tab-tracker"
+          role="tab"
+          aria-selected="false"
+          onclick="switchTab('tracker')"
+          class="px-5 py-1.5 text-sm font-medium rounded-full transition-all duration-200 text-zinc-600 hover:text-zinc-900"
+        >
+          Tracker
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Main Content Container -->
+  <main class="flex-1 w-full max-w-2xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
+    <!-- ==================== SECTION 1: FLASHCARDS ==================== -->
+    <section id="section-flashcards" class="animate-fade-in">
+      <!-- Top Bar: Counter & Add Button -->
+      <div class="flex items-center justify-between mb-6">
+        <div>
+          <h1 class="text-2xl font-semibold tracking-tight">Flashcards</h1>
+          <p id="card-counter" class="text-sm text-zinc-500 mt-0.5">0 / 0</p>
+        </div>
+        <button
+          onclick="openAddModal()"
+          class="inline-flex items-center gap-2 px-4 py-2.5 bg-zinc-900 text-white text-sm font-medium rounded-full hover:bg-zinc-800 active:scale-95 transition-all shadow-sm"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+          </svg>
+          <span>Add Word</span>
+        </button>
+      </div>
+
+      <!-- 3D Flip Card Stage -->
+      <div id="flashcard-stage" class="perspective-1000 w-full h-72 sm:h-80 cursor-pointer select-none mb-6">
+        <div
+          id="flashcard-inner"
+          onclick="flipCard()"
+          class="relative w-full h-full transform-style-3d"
+        >
+          <!-- Front Face (Word) -->
+          <div
+            class="absolute inset-0 backface-hidden bg-white border border-zinc-200 rounded-2xl shadow-sm flex flex-col items-center justify-center p-8 text-center"
+          >
+            <span class="text-[11px] font-medium uppercase tracking-widest text-zinc-400 mb-4">Word</span>
+            <h2 id="card-word" class="text-3xl sm:text-4xl font-semibold tracking-tight text-zinc-900 break-words max-w-full"></h2>
+            <span class="text-xs text-zinc-400 mt-8">Tap to flip</span>
+          </div>
+
+          <!-- Back Face (Definition) -->
+          <div
+            class="absolute inset-0 backface-hidden rotate-y-180 bg-zinc-900 text-white border border-zinc-900 rounded-2xl shadow-sm flex flex-col items-center justify-center p-8 text-center"
+          >
+            <span class="text-[11px] font-medium uppercase tracking-widest text-zinc-400 mb-4">Definition</span>
+            <p id="card-definition" class="text-lg sm:text-xl font-normal leading-relaxed text-zinc-100 break-words max-w-full"></p>
+            <span class="text-xs text-zinc-500 mt-8">Tap to flip back</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Empty State -->
+      <div
+        id="flashcard-empty"
+        class="hidden w-full h-72 sm:h-80 bg-white border border-dashed border-zinc-300 rounded-2xl flex-col items-center justify-center p-8 text-center mb-6"
+      >
+        <p class="text-zinc-500 text-sm mb-4">No flashcards yet. Add your first word to get started.</p>
+        <button
+          onclick="openAddModal()"
+          class="px-4 py-2 bg-zinc-900 text-white text-sm font-medium rounded-full hover:bg-zinc-800 transition-colors"
+        >
+          Add New Word
+        </button>
+      </div>
+
+      <!-- Controls: Previous / Delete / Next -->
+      <div id="flashcard-controls" class="flex items-center justify-between gap-3">
+        <button
+          onclick="prevCard()"
+          class="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-5 py-3 bg-white border border-zinc-200 text-zinc-900 text-sm font-medium rounded-xl hover:bg-zinc-100 active:scale-95 transition-all"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5" />
+          </svg>
+          <span>Previous</span>
+        </button>
+
+        <button
+          onclick="deleteCurrentCard()"
+          title="Delete current card"
+          class="inline-flex items-center justify-center gap-1.5 px-4 py-3 bg-white border border-zinc-200 text-zinc-500 hover:text-zinc-900 hover:border-zinc-400 text-sm font-medium rounded-xl active:scale-95 transition-all"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0" />
+          </svg>
+          <span class="hidden sm:inline">Delete</span>
+        </button>
+
+        <button
+          onclick="nextCard()"
+          class="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-5 py-3 bg-white border border-zinc-200 text-zinc-900 text-sm font-medium rounded-xl hover:bg-zinc-100 active:scale-95 transition-all"
+        >
+          <span>Next</span>
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
+          </svg>
+        </button>
+      </div>
+    </section>
+
+    <!-- ==================== SECTION 2: TRACKER ==================== -->
+    <section id="section-tracker" class="hidden animate-fade-in">
+      <!-- Date Stepper Header -->
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-8">
+        <div>
+          <h1 class="text-2xl font-semibold tracking-tight">Tracker</h1>
+          <p id="tracker-date-subtitle" class="text-sm text-zinc-500 mt-0.5">Today</p>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <button
+            onclick="changeDate(-1)"
+            aria-label="Previous day"
+            class="p-2.5 bg-white border border-zinc-200 rounded-xl hover:bg-zinc-100 active:scale-95 transition-all"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5" />
+            </svg>
+          </button>
+          <span
+            id="tracker-date-label"
+            class="min-w-[140px] text-center text-sm font-medium px-3 py-2.5 bg-white border border-zinc-200 rounded-xl"
+          ></span>
+          <button
+            onclick="changeDate(1)"
+            aria-label="Next day"
+            class="p-2.5 bg-white border border-zinc-200 rounded-xl hover:bg-zinc-100 active:scale-95 transition-all"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Strictly 6 Tracker Items -->
+      <div class="space-y-4">
+        <!-- 1. Boxing Sessions (Weekly Goal: 2) -->
+        <div class="bg-white border border-zinc-200 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h2 class="font-medium text-zinc-900">Boxing Sessions</h2>
+            <p class="text-xs text-zinc-500 mt-0.5">Weekly goal: 2 sessions</p>
+          </div>
+          <div class="flex items-center gap-2.5">
+            <button
+              id="boxing-1"
+              onclick="toggleBoxing(0)"
+              class="px-4 py-2 text-sm font-medium rounded-full border transition-all duration-200"
+            >
+              Session 1
+            </button>
+            <button
+              id="boxing-2"
+              onclick="toggleBoxing(1)"
+              class="px-4 py-2 text-sm font-medium rounded-full border transition-all duration-200"
+            >
+              Session 2
+            </button>
+          </div>
+        </div>
+
+        <!-- 2. Daily Workout (Push-ups, Squats, Abs) -->
+        <div class="bg-white border border-zinc-200 rounded-2xl p-5">
+          <div class="mb-4">
+            <h2 class="font-medium text-zinc-900">Daily Workout</h2>
+            <p class="text-xs text-zinc-500 mt-0.5">Repetitions completed today</p>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <!-- Push-ups -->
+            <div class="bg-zinc-50 border border-zinc-200/80 rounded-xl p-3.5">
+              <label for="input-pushups" class="block text-xs font-medium text-zinc-500 mb-2">Push-ups</label>
+              <input
+                id="input-pushups"
+                type="number"
+                min="0"
+                value="0"
+                onchange="setWorkout('pushups', this.value)"
+                class="w-full text-2xl font-semibold bg-transparent border-b border-zinc-300 focus:border-zinc-900 focus:outline-none pb-1 mb-3 text-zinc-900"
+              />
+              <div class="flex gap-1.5">
+                <button
+                  onclick="addWorkout('pushups', 5)"
+                  class="flex-1 py-1.5 text-xs font-medium bg-white border border-zinc-200 rounded-lg hover:bg-zinc-900 hover:text-white hover:border-zinc-900 transition-colors"
+                >
+                  +5
+                </button>
+                <button
+                  onclick="addWorkout('pushups', 10)"
+                  class="flex-1 py-1.5 text-xs font-medium bg-white border border-zinc-200 rounded-lg hover:bg-zinc-900 hover:text-white hover:border-zinc-900 transition-colors"
+                >
+                  +10
+                </button>
+              </div>
+            </div>
+
+            <!-- Squats -->
+            <div class="bg-zinc-50 border border-zinc-200/80 rounded-xl p-3.5">
+              <label for="input-squats" class="block text-xs font-medium text-zinc-500 mb-2">Squats</label>
+              <input
+                id="input-squats"
+                type="number"
+                min="0"
+                value="0"
+                onchange="setWorkout('squats', this.value)"
+                class="w-full text-2xl font-semibold bg-transparent border-b border-zinc-300 focus:border-zinc-900 focus:outline-none pb-1 mb-3 text-zinc-900"
+              />
+              <div class="flex gap-1.5">
+                <button
+                  onclick="addWorkout('squats', 5)"
+                  class="flex-1 py-1.5 text-xs font-medium bg-white border border-zinc-200 rounded-lg hover:bg-zinc-900 hover:text-white hover:border-zinc-900 transition-colors"
+                >
+                  +5
+                </button>
+                <button
+                  onclick="addWorkout('squats', 10)"
+                  class="flex-1 py-1.5 text-xs font-medium bg-white border border-zinc-200 rounded-lg hover:bg-zinc-900 hover:text-white hover:border-zinc-900 transition-colors"
+                >
+                  +10
+                </button>
+              </div>
+            </div>
+
+            <!-- Abs -->
+            <div class="bg-zinc-50 border border-zinc-200/80 rounded-xl p-3.5">
+              <label for="input-abs" class="block text-xs font-medium text-zinc-500 mb-2">Abs</label>
+              <input
+                id="input-abs"
+                type="number"
+                min="0"
+                value="0"
+                onchange="setWorkout('abs', this.value)"
+                class="w-full text-2xl font-semibold bg-transparent border-b border-zinc-300 focus:border-zinc-900 focus:outline-none pb-1 mb-3 text-zinc-900"
+              />
+              <div class="flex gap-1.5">
+                <button
+                  onclick="addWorkout('abs', 5)"
+                  class="flex-1 py-1.5 text-xs font-medium bg-white border border-zinc-200 rounded-lg hover:bg-zinc-900 hover:text-white hover:border-zinc-900 transition-colors"
+                >
+                  +5
+                </button>
+                <button
+                  onclick="addWorkout('abs', 10)"
+                  class="flex-1 py-1.5 text-xs font-medium bg-white border border-zinc-200 rounded-lg hover:bg-zinc-900 hover:text-white hover:border-zinc-900 transition-colors"
+                >
+                  +10
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3. Brush Teeth (Goal: 6 times) -->
+        <div class="bg-white border border-zinc-200 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h2 class="font-medium text-zinc-900">Brush Teeth</h2>
+            <p class="text-xs text-zinc-500 mt-0.5"><span id="teeth-count">0</span> / 6 times today</p>
+          </div>
+          <div id="teeth-circles" class="flex items-center gap-2">
+            <!-- 6 clickable circles rendered by JS -->
+          </div>
+        </div>
+
+        <!-- 4. Shower Hair (Goal: 1 time) -->
+        <div class="bg-white border border-zinc-200 rounded-2xl p-5 flex items-center justify-between gap-4">
+          <div>
+            <h2 class="font-medium text-zinc-900">Shower Hair</h2>
+            <p class="text-xs text-zinc-500 mt-0.5">Daily goal: 1 time</p>
+          </div>
+          <button
+            id="btn-shower"
+            onclick="toggleShower()"
+            class="px-5 py-2 text-sm font-medium rounded-full border transition-all duration-200"
+          >
+            Done
+          </button>
+        </div>
+
+        <!-- 5. Water Intake -->
+        <div class="bg-white border border-zinc-200 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h2 class="font-medium text-zinc-900">Water Intake</h2>
+            <p class="text-xs text-zinc-500 mt-0.5">
+              <span id="water-liters" class="font-medium text-zinc-900">0.00 L</span>
+              (<span id="water-ml">0</span> ml)
+            </p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button
+              onclick="addWater(-250)"
+              class="px-3 py-2 text-xs font-medium bg-white border border-zinc-200 rounded-lg hover:bg-zinc-100 active:scale-95 transition-all"
+            >
+              -250ml
+            </button>
+            <button
+              onclick="addWater(250)"
+              class="px-3 py-2 text-xs font-medium bg-zinc-900 text-white rounded-lg hover:bg-zinc-800 active:scale-95 transition-all"
+            >
+              +250ml
+            </button>
+            <button
+              onclick="addWater(500)"
+              class="px-3 py-2 text-xs font-medium bg-zinc-900 text-white rounded-lg hover:bg-zinc-800 active:scale-95 transition-all"
+            >
+              +500ml
+            </button>
+          </div>
+        </div>
+
+        <!-- 6. Academic Studying (Goal: 1 hour) -->
+        <div class="bg-white border border-zinc-200 rounded-2xl p-5 flex items-center justify-between gap-4">
+          <div>
+            <h2 class="font-medium text-zinc-900">Academic Studying</h2>
+            <p class="text-xs text-zinc-500 mt-0.5">Daily goal: 1 hour</p>
+          </div>
+          <button
+            id="btn-study"
+            onclick="toggleStudy()"
+            class="px-5 py-2 text-sm font-medium rounded-full border transition-all duration-200"
+          >
+            Done
+          </button>
+        </div>
+      </div>
+
+      <!-- Subtle Reset Day Button -->
+      <div class="mt-8 flex justify-end">
+        <button
+          onclick="resetCurrentDay()"
+          class="text-xs text-zinc-400 hover:text-zinc-900 underline underline-offset-4 transition-colors"
+        >
+          Reset Day
+        </button>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== ADD WORD MODAL ==================== -->
+  <div
+    id="add-modal"
+    class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-white/50 backdrop-blur-md"
+    onclick="if (event.target === this) closeAddModal();"
+  >
+    <div class="w-full max-w-md bg-white border border-zinc-200 rounded-2xl shadow-xl p-6 animate-modal-in">
+      <div class="flex items-center justify-between mb-5">
+        <h3 class="text-lg font-semibold tracking-tight">Add New Word</h3>
+        <button
+          onclick="closeAddModal()"
+          aria-label="Close modal"
+          class="p-1.5 text-zinc-400 hover:text-zinc-900 rounded-lg transition-colors"
+        >
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <form id="add-word-form" onsubmit="handleAddWord(event)" class="space-y-4">
+        <div>
+          <label for="new-word" class="block text-xs font-medium text-zinc-600 mb-1.5">Word</label>
+          <input
+            id="new-word"
+            type="text"
+            required
+            placeholder="e.g., Ephemeral"
+            class="w-full px-3.5 py-2.5 text-sm bg-zinc-50 border border-zinc-200 rounded-xl focus:bg-white focus:border-zinc-900 focus:outline-none transition-colors"
+          />
+        </div>
+        <div>
+          <label for="new-definition" class="block text-xs font-medium text-zinc-600 mb-1.5">Definition</label>
+          <textarea
+            id="new-definition"
+            rows="3"
+            required
+            placeholder="e.g., Lasting for a very short time."
+            class="w-full px-3.5 py-2.5 text-sm bg-zinc-50 border border-zinc-200 rounded-xl focus:bg-white focus:border-zinc-900 focus:outline-none transition-colors resize-none"
+          ></textarea>
+        </div>
+        <div class="flex items-center justify-end gap-2 pt-2">
+          <button
+            type="button"
+            onclick="closeAddModal()"
+            class="px-4 py-2 text-sm font-medium text-zinc-600 hover:text-zinc-900 rounded-xl transition-colors"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            class="px-5 py-2 text-sm font-medium bg-zinc-900 text-white rounded-xl hover:bg-zinc-800 active:scale-95 transition-all"
+          >
+            Add
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Minimal Toast Notification -->
+  <div
+    id="toast"
+    class="pointer-events-none fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2 bg-zinc-900 text-white text-xs font-medium rounded-full shadow-lg opacity-0 transition-opacity duration-300"
+  ></div>
+
+  <!-- Supabase Cloud Persistence & Real-time Sync Module -->
+  <script type="module">
+    const SUPABASE_URL = 'https://wtbcbmlhbypbfgcbaofv.supabase.co';
+    const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Ind0YmNibWxoYnlwYmZnY2Jhb2Z2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTIzMTMwNTksImV4cCI6MjEwNzg4OTA1OX0.khqSdnTK6lR3PbaU2VOXlcUlzY_ec2TvWULx8MfsnIo';
+    const SYNC_KEY = 'default';
+    const LOCAL_CACHE_KEY = 'bxb_habit_flashcards_cache_v1';
+
+    const DEFAULT_FLASHCARDS = [
+      { id: 'sample-1', word: 'Ephemeral', definition: 'Lasting for a very short time; transitory.', createdAt: 1 },
+      { id: 'sample-2', word: 'Stoicism', definition: 'The endurance of pain or hardship without the display of feelings and without complaint.', createdAt: 2 },
+      { id: 'sample-3', word: 'Lucid', definition: 'Expressed clearly; easy to understand.', createdAt: 3 },
+    ];
+
+    let flashcards = [...DEFAULT_FLASHCARDS];
+    let currentCardIndex = 0;
+    let isFlipped = false;
+    let selectedDate = new Date();
+    let trackerData = {};
+    let boxingWeeklyData = {};
+    let realtimeSocket = null;
+    let saveTimer = null;
+
+    function setSyncStatus(state, label) {
+      const dot = document.getElementById('sync-dot');
+      const text = document.getElementById('sync-text');
+      if (!dot || !text) return;
+      text.textContent = label;
+      dot.className = 'w-1.5 h-1.5 rounded-full ';
+      if (state === 'synced') dot.className += 'bg-zinc-900';
+      else if (state === 'saving') dot.className += 'bg-zinc-500 animate-pulse';
+      else if (state === 'error') dot.className += 'bg-zinc-400';
+      else dot.className += 'bg-zinc-300';
+    }
+
+    function showToast(message) {
+      const toast = document.getElementById('toast');
+      if (!toast) return;
+      toast.textContent = message;
+      toast.classList.remove('opacity-0');
+      toast.classList.add('opacity-100');
+      clearTimeout(toast._timer);
+      toast._timer = setTimeout(() => {
+        toast.classList.remove('opacity-100');
+        toast.classList.add('opacity-0');
+      }, 1800);
+    }
+
+    function buildPayload() {
+      return {
+        flashcards,
+        trackerData,
+        boxingWeeklyData,
+      };
+    }
+
+    function applyPayload(payload) {
+      if (!payload || typeof payload !== 'object') return;
+      if (Array.isArray(payload.flashcards) && payload.flashcards.length > 0) {
+        flashcards = payload.flashcards;
+      }
+      if (payload.trackerData && typeof payload.trackerData === 'object') {
+        trackerData = payload.trackerData;
+      }
+      if (payload.boxingWeeklyData && typeof payload.boxingWeeklyData === 'object') {
+        boxingWeeklyData = payload.boxingWeeklyData;
+      }
+      try {
+        localStorage.setItem(LOCAL_CACHE_KEY, JSON.stringify(buildPayload()));
+      } catch (_) {}
+      renderFlashcard();
+      renderTracker();
+    }
+
+    function loadLocalCache() {
+      try {
+        const rawCache = localStorage.getItem(LOCAL_CACHE_KEY);
+        if (!rawCache) return false;
+        const parsed = JSON.parse(rawCache);
+        applyPayload(parsed);
+        return true;
+      } catch (_) {
+        return false;
+      }
+    }
+
+    async function fetchRemoteState() {
+      const url = `${SUPABASE_URL}/rest/v1/habit_sync_state?sync_key=eq.${encodeURIComponent(SYNC_KEY)}&select=payload,updated_at`;
+      const res = await fetch(url, {
+        headers: {
+          apikey: SUPABASE_ANON_KEY,
+          Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+        },
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const rows = await res.json();
+      if (Array.isArray(rows) && rows.length > 0 && rows[0].payload) {
+        applyPayload(rows[0].payload);
+        setSyncStatus('synced', 'Synced');
+      } else {
+        await pushRemoteState(true);
+      }
+    }
+
+    async function pushRemoteState(silent = false) {
+      if (!silent) setSyncStatus('saving', 'Saving...');
+      const payload = buildPayload();
+      try {
+        localStorage.setItem(LOCAL_CACHE_KEY, JSON.stringify(payload));
+      } catch (_) {}
+
+      const url = `${SUPABASE_URL}/rest/v1/habit_sync_state?on_conflict=sync_key`;
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: {
+          apikey: SUPABASE_ANON_KEY,
+          Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+          'Content-Type': 'application/json',
+          Prefer: 'resolution=merge-duplicates,return=minimal',
+        },
+        body: JSON.stringify([{
+          sync_key: SYNC_KEY,
+          payload,
+          updated_at: new Date().toISOString(),
+        }]),
+      });
+
+      if (!res.ok) {
+        console.error('Supabase sync failed:', res.status);
+        setSyncStatus('error', 'Sync Error');
+        return;
+      }
+      setSyncStatus('synced', 'Synced');
+    }
+
+    function scheduleCloudSave() {
+      setSyncStatus('saving', 'Saving...');
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(() => {
+        pushRemoteState(true);
+      }, 300);
+    }
+
+    function connectRealtime() {
+      try {
+        const wsUrl = `${SUPABASE_URL.replace(/^https:/, 'wss:')}/realtime/v1/websocket?apikey=${encodeURIComponent(SUPABASE_ANON_KEY)}&vsn=1.0.0`;
+        realtimeSocket = new WebSocket(wsUrl);
+        let heartbeat = null;
+
+        realtimeSocket.onopen = () => {
+          realtimeSocket.send(JSON.stringify({
+            topic: 'realtime:public:habit_sync_state',
+            event: 'phx_join',
+            payload: {
+              config: {
+                postgres_changes: [{
+                  event: '*',
+                  schema: 'public',
+                  table: 'habit_sync_state',
+                  filter: `sync_key=eq.${SYNC_KEY}`,
+                }],
+              },
+            },
+            ref: '1',
+          }));
+          heartbeat = setInterval(() => {
+            if (realtimeSocket && realtimeSocket.readyState === WebSocket.OPEN) {
+              realtimeSocket.send(JSON.stringify({ topic: 'phoenix', event: 'heartbeat', payload: {}, ref: 'hb' }));
+            }
+          }, 25000);
+        };
+
+        realtimeSocket.onmessage = (evt) => {
+          try {
+            const msg = JSON.parse(evt.data);
+            const record = msg?.payload?.data?.record || msg?.payload?.record;
+            if (msg?.event === 'postgres_changes' && record?.sync_key === SYNC_KEY && record?.payload) {
+              applyPayload(record.payload);
+              setSyncStatus('synced', 'Synced');
+            }
+          } catch (_) {}
+        };
+
+        realtimeSocket.onclose = () => {
+          clearInterval(heartbeat);
+        };
+      } catch (_) {}
+    }
+
+    async function initCloud() {
+      const hadCache = loadLocalCache();
+      setSyncStatus('saving', hadCache ? 'Syncing...' : 'Connecting');
+      try {
+        await fetchRemoteState();
+        connectRealtime();
+      } catch (err) {
+        console.error('Supabase init error:', err);
+        setSyncStatus('error', hadCache ? 'Offline Cache' : 'Local Session');
+        renderFlashcard();
+        renderTracker();
+      }
+    }
+
+    window.switchTab = function (tab) {
+      const fcSection = document.getElementById('section-flashcards');
+      const trSection = document.getElementById('section-tracker');
+      const fcTab = document.getElementById('tab-flashcards');
+      const trTab = document.getElementById('tab-tracker');
+
+      const activeClasses = ['bg-zinc-900', 'text-white', 'shadow-sm'];
+      const inactiveClasses = ['text-zinc-600', 'hover:text-zinc-900'];
+
+      if (tab === 'flashcards') {
+        fcSection.classList.remove('hidden');
+        trSection.classList.add('hidden');
+        fcTab.classList.add(...activeClasses);
+        fcTab.classList.remove(...inactiveClasses);
+        fcTab.setAttribute('aria-selected', 'true');
+        trTab.classList.remove(...activeClasses);
+        trTab.classList.add(...inactiveClasses);
+        trTab.setAttribute('aria-selected', 'false');
+      } else {
+        trSection.classList.remove('hidden');
+        fcSection.classList.add('hidden');
+        trTab.classList.add(...activeClasses);
+        trTab.classList.remove(...inactiveClasses);
+        trTab.setAttribute('aria-selected', 'true');
+        fcTab.classList.remove(...activeClasses);
+        fcTab.classList.add(...inactiveClasses);
+        fcTab.setAttribute('aria-selected', 'false');
+      }
+    };
+
+    function renderFlashcard() {
+      const stage = document.getElementById('flashcard-stage');
+      const empty = document.getElementById('flashcard-empty');
+      const controls = document.getElementById('flashcard-controls');
+      const counter = document.getElementById('card-counter');
+      const inner = document.getElementById('flashcard-inner');
+
+      if (flashcards.length === 0) {
+        stage.classList.add('hidden');
+        controls.classList.add('hidden');
+        empty.classList.remove('hidden');
+        empty.classList.add('flex');
+        counter.textContent = '0 / 0';
+        return;
+      }
+
+      if (currentCardIndex >= flashcards.length) currentCardIndex = 0;
+      if (currentCardIndex < 0) currentCardIndex = flashcards.length - 1;
+
+      stage.classList.remove('hidden');
+      controls.classList.remove('hidden');
+      empty.classList.add('hidden');
+      empty.classList.remove('flex');
+
+      const card = flashcards[currentCardIndex];
+      document.getElementById('card-word').textContent = card.word;
+      document.getElementById('card-definition').textContent = card.definition;
+      counter.textContent = `${currentCardIndex + 1} / ${flashcards.length}`;
+
+      isFlipped = false;
+      inner.classList.remove('rotate-y-180');
+    }
+
+    window.flipCard = function () {
+      if (flashcards.length === 0) return;
+      isFlipped = !isFlipped;
+      document.getElementById('flashcard-inner').classList.toggle('rotate-y-180', isFlipped);
+    };
+
+    window.prevCard = function () {
+      if (flashcards.length === 0) return;
+      currentCardIndex = (currentCardIndex - 1 + flashcards.length) % flashcards.length;
+      renderFlashcard();
+    };
+
+    window.nextCard = function () {
+      if (flashcards.length === 0) return;
+      currentCardIndex = (currentCardIndex + 1) % flashcards.length;
+      renderFlashcard();
+    };
+
+    window.deleteCurrentCard = async function () {
+      if (flashcards.length === 0) return;
+      flashcards.splice(currentCardIndex, 1);
+      if (currentCardIndex >= flashcards.length && flashcards.length > 0) {
+        currentCardIndex = flashcards.length - 1;
+      }
+      renderFlashcard();
+      showToast('Card deleted');
+      await pushRemoteState(false);
+    };
+
+    window.openAddModal = function () {
+      document.getElementById('add-modal').classList.remove('hidden');
+      setTimeout(() => document.getElementById('new-word').focus(), 50);
+    };
+
+    window.closeAddModal = function () {
+      document.getElementById('add-modal').classList.add('hidden');
+      document.getElementById('add-word-form').reset();
+    };
+
+    window.handleAddWord = async function (event) {
+      event.preventDefault();
+      const word = document.getElementById('new-word').value.trim();
+      const definition = document.getElementById('new-definition').value.trim();
+      if (!word || !definition) return;
+
+      flashcards.push({
+        id: 'card-' + Date.now(),
+        word,
+        definition,
+        createdAt: Date.now(),
+      });
+      currentCardIndex = flashcards.length - 1;
+      renderFlashcard();
+      window.closeAddModal();
+      showToast('Word added');
+      await pushRemoteState(false);
+    };
+
+    function formatDateKey(date) {
+      const y = date.getFullYear();
+      const m = String(date.getMonth() + 1).padStart(2, '0');
+      const d = String(date.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    function getWeekKey(date) {
+      const temp = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+      const dayNum = temp.getUTCDay() || 7;
+      temp.setUTCDate(temp.getUTCDate() + 4 - dayNum);
+      const yearStart = new Date(Date.UTC(temp.getUTCFullYear(), 0, 1));
+      const weekNo = Math.ceil(((temp - yearStart) / 86400000 + 1) / 7);
+      return `${temp.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
+    }
+
+    function getDefaultDayData() {
+      return { pushups: 0, squats: 0, abs: 0, teeth: 0, shower: false, water: 0, study: false };
+    }
+
+    function getCurrentDayData() {
+      const key = formatDateKey(selectedDate);
+      if (!trackerData[key]) trackerData[key] = getDefaultDayData();
+      return trackerData[key];
+    }
+
+    function getCurrentWeekBoxing() {
+      const weekKey = getWeekKey(selectedDate);
+      if (!boxingWeeklyData[weekKey]) boxingWeeklyData[weekKey] = [false, false];
+      return boxingWeeklyData[weekKey];
+    }
+
+    async function persistCurrentDay() {
+      scheduleCloudSave();
+    }
+
+    async function persistCurrentBoxing() {
+      scheduleCloudSave();
+    }
+
+    window.changeDate = function (offsetDays) {
+      selectedDate.setDate(selectedDate.getDate() + offsetDays);
+      renderTracker();
+    };
+
+    function renderTracker() {
+      const todayKey = formatDateKey(new Date());
+      const currentKey = formatDateKey(selectedDate);
+      const options = { weekday: 'short', month: 'short', day: 'numeric' };
+      document.getElementById('tracker-date-label').textContent = selectedDate.toLocaleDateString(undefined, options);
+      document.getElementById('tracker-date-subtitle').textContent = currentKey === todayKey ? 'Today' : currentKey;
+
+      const day = getCurrentDayData();
+      const boxing = getCurrentWeekBoxing();
+
+      [0, 1].forEach((idx) => {
+        const btn = document.getElementById(`boxing-${idx + 1}`);
+        btn.className = boxing[idx]
+          ? 'px-4 py-2 text-sm font-medium rounded-full border border-zinc-900 bg-zinc-900 text-white transition-all duration-200'
+          : 'px-4 py-2 text-sm font-medium rounded-full border border-zinc-200 bg-white text-zinc-600 hover:border-zinc-400 transition-all duration-200';
+      });
+
+      document.getElementById('input-pushups').value = day.pushups;
+      document.getElementById('input-squats').value = day.squats;
+      document.getElementById('input-abs').value = day.abs;
+
+      document.getElementById('teeth-count').textContent = day.teeth;
+      const teethContainer = document.getElementById('teeth-circles');
+      teethContainer.innerHTML = '';
+      for (let i = 1; i <= 6; i++) {
+        const circle = document.createElement('button');
+        const active = i <= day.teeth;
+        circle.type = 'button';
+        circle.setAttribute('aria-label', `Brush teeth ${i}`);
+        circle.onclick = () => window.toggleTeeth(i);
+        circle.className = active
+          ? 'w-9 h-9 rounded-full bg-zinc-900 text-white border border-zinc-900 text-xs font-medium flex items-center justify-center transition-all duration-200 active:scale-90'
+          : 'w-9 h-9 rounded-full bg-white text-zinc-400 border border-zinc-300 hover:border-zinc-600 text-xs font-medium flex items-center justify-center transition-all duration-200 active:scale-90';
+        circle.textContent = i;
+        teethContainer.appendChild(circle);
+      }
+
+      const showerBtn = document.getElementById('btn-shower');
+      showerBtn.className = day.shower
+        ? 'px-5 py-2 text-sm font-medium rounded-full border border-zinc-900 bg-zinc-900 text-white transition-all duration-200'
+        : 'px-5 py-2 text-sm font-medium rounded-full border border-zinc-200 bg-white text-zinc-600 hover:border-zinc-400 transition-all duration-200';
+      showerBtn.textContent = day.shower ? 'Completed' : 'Done';
+
+      document.getElementById('water-ml').textContent = day.water;
+      document.getElementById('water-liters').textContent = (day.water / 1000).toFixed(2) + ' L';
+
+      const studyBtn = document.getElementById('btn-study');
+      studyBtn.className = day.study
+        ? 'px-5 py-2 text-sm font-medium rounded-full border border-zinc-900 bg-zinc-900 text-white transition-all duration-200'
+        : 'px-5 py-2 text-sm font-medium rounded-full border border-zinc-200 bg-white text-zinc-600 hover:border-zinc-400 transition-all duration-200';
+      studyBtn.textContent = day.study ? 'Completed' : 'Done';
+    }
+
+    window.toggleBoxing = function (index) {
+      const boxing = getCurrentWeekBoxing();
+      boxing[index] = !boxing[index];
+      renderTracker();
+      persistCurrentBoxing();
+    };
+
+    window.setWorkout = function (type, value) {
+      const day = getCurrentDayData();
+      day[type] = Math.max(0, parseInt(value, 10) || 0);
+      renderTracker();
+      persistCurrentDay();
+    };
+
+    window.addWorkout = function (type, amount) {
+      const day = getCurrentDayData();
+      day[type] = Math.max(0, (parseInt(day[type], 10) || 0) + amount);
+      renderTracker();
+      persistCurrentDay();
+    };
+
+    window.toggleTeeth = function (count) {
+      const day = getCurrentDayData();
+      day.teeth = day.teeth === count ? count - 1 : count;
+      renderTracker();
+      persistCurrentDay();
+    };
+
+    window.toggleShower = function () {
+      const day = getCurrentDayData();
+      day.shower = !day.shower;
+      renderTracker();
+      persistCurrentDay();
+    };
+
+    window.addWater = function (amountMl) {
+      const day = getCurrentDayData();
+      day.water = Math.max(0, day.water + amountMl);
+      renderTracker();
+      persistCurrentDay();
+    };
+
+    window.toggleStudy = function () {
+      const day = getCurrentDayData();
+      day.study = !day.study;
+      renderTracker();
+      persistCurrentDay();
+    };
+
+    window.resetCurrentDay = function () {
+      const key = formatDateKey(selectedDate);
+      trackerData[key] = getDefaultDayData();
+      renderTracker();
+      persistCurrentDay();
+      showToast('Day reset');
+    };
+
+    window.onload = function () {
+      renderFlashcard();
+      renderTracker();
+      initCloud();
+    };
+  </script>
+</body>
+</html>
